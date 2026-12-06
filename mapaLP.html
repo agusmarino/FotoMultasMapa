@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapa de Fotomultas y Radares — La Plata</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    #sidebar {
+      width: 350px;
+      max-width: 90vw;
+      background: #111827;
+      border-right: 1px solid #1f2937;
+      display: flex;
+      flex-direction: column;
+      z-index: 1000;
+    }
+    .header {
+      padding: 14px 16px;
+      border-bottom: 1px solid #1f2937;
+    }
+    .header h1 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+    .header p { font-size: 12px; color: #9ca3af; }
+    .controls {
+      padding: 10px 14px;
+      border-bottom: 1px solid #1f2937;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #search {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #374151;
+      background: #1f2937;
+      color: #fff;
+      font-size: 13px;
+    }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn {
+      flex: 1;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid #374151;
+      background: #1f2937;
+      color: #d1d5db;
+      cursor: pointer;
+    }
+    .btn.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .btn:hover { filter: brightness(1.12); }
+    #list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .item {
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: border-color 0.15s;
+    }
+    .item:hover { border-color: #60a5fa; }
+    .badge {
+      min-width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .radar { background: #d97706; }
+    .fotomulta { background: #dc2626; }
+    .extra { background: #0284c7; }
+    .item-info { min-width: 0; }
+    .item-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-sub { font-size: 11px; color: #9ca3af; }
+    #map { flex: 1; height: 100%; }
+    .pin-marker {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      color: #fff;
+      font-weight: 700;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    .popup-box { font-size: 13px; line-height: 1.45; min-width: 210px; }
+    .popup-box strong { font-size: 14px; }
+    .popup-link {
+      display: inline-block;
+      margin-top: 6px;
+      color: #2563eb;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    @media (max-width: 768px) {
+      body { flex-direction: column; }
+      #sidebar { width: 100%; max-width: 100%; height: 42vh; border-right: none; border-bottom: 1px solid #1f2937; }
+      #map { height: 58vh; }
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="header">
+      <h1>Fotomultas y Radares — La Plata</h1>
+      <p id="subtitle">44 ubicaciones (InfraccionesBA PBA y red municipal)</p>
+    </div>
+    <div class="controls">
+      <input id="search" type="text" placeholder="Buscar calle, número, barrio o serie..." />
+      <div class="btn-row">
+        <button class="btn active" data-filter="all">Todos (44)</button>
+        <button class="btn" data-filter="radar">Radar (15)</button>
+        <button class="btn" data-filter="fotomulta">Fotomulta (29)</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="viewAll">Todo el partido</button>
+        <button class="btn" id="viewCasco">Casco Urbano</button>
+        <button class="btn" id="viewNorte">Zona Norte</button>
+      </div>
+    </div>
+    <div id="list"></div>
+  </aside>
+
+  <main id="map"></main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const puntos = [
+      // Radares fijos oficiales verificados en InfraccionesBA (equiposDeConstatacion) + relevamiento original
+      { id: "1", dup: null, dir: "Belgrano y 480 (alt. 5202)", zona: "City Bell (Cno. Gral. Belgrano)", sentido: "Descendente (a La Plata) · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Serie NEO_0418", lat: -34.883740, lng: -58.044010 },
+      { id: "2", dup: "22", dir: "Av. 520 y 27 (alt. 3200)", zona: "Tolosa / San Carlos", sentido: "Ambos sentidos · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Series NEO_0420 / NEO_0428", lat: -34.909196, lng: -58.003254 },
+      { id: "3", dup: "23", dir: "467 e/ 144 y 146 (alt. 5000)", zona: "City Bell (Grand Bell)", sentido: "Descendente · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Serie NEO_0432", lat: -34.905787, lng: -58.071357 },
+      { id: "4", dup: "24", dir: "Boulevard 82 alt. 529 (e/ 28 y 33)", zona: "Casco Urbano (ochava NO, 32 y 31)", sentido: "Ascendente (a Av. 7 / 32) · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Serie NEO_0433", lat: -34.922212, lng: -57.989892 },
+      { id: "5", dup: "25", dir: "Boulevard 82 alt. 574 (zona 31)", zona: "Casco Urbano (ochava NO, 32 y 31)", sentido: "Descendente (a Av. 31) · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Serie NEO_0434", lat: -34.926258, lng: -57.988523 },
+      { id: "6", dup: "26", dir: "Av. 66 alt. 4260 (zona 179)", zona: "Los Hornos", sentido: "Ambos sentidos · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Series NEO_0435 / NEO_0436", lat: -34.995023, lng: -58.010510 },
+      { id: "7", dup: "27", dir: "Belgrano y 504", zona: "Gonnet (zona Rep. de los Niños)", sentido: "A La Plata", tipo: "radar", fuente: "Listado municipal/Infocielo (sin serie activa en InfraccionesBA)", lat: -34.890554, lng: -58.015478 },
+      { id: "8", dup: "28", dir: "Av. 7 y 32", zona: "Casco Urbano / Tolosa", sentido: "Todos (semáforo / velocidad)", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata", lat: -34.900382, lng: -57.969162 },
+      { id: "9", dup: "29", dir: "Av. 44 y 155", zona: "San Carlos / Melchor Romero", sentido: "Ambos de 44", tipo: "fotomulta", fuente: "Listado municipal La Plata (semáforo/fotomulta)", lat: -34.956052, lng: -58.005031 },
+      { id: "10", dup: "30", dir: "19 y 32", zona: "Casco Urbano / Tolosa", sentido: "Todos", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata", lat: -34.911617, lng: -57.981492 },
+      { id: "11", dup: "31", dir: "12 y 54", zona: "Casco Urbano (Plaza Moreno)", sentido: "A 53", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata", lat: -34.921424, lng: -57.952251 },
+      { id: "12", dup: "32", dir: "44 y 14", zona: "Casco Urbano", sentido: "Ambas manos de 44", tipo: "fotomulta", fuente: "Listado municipal La Plata (semáforo/fotomulta)", lat: -34.917263, lng: -57.962486 },
+      { id: "13", dup: "33", dir: "1 y 53", zona: "Casco Urbano (zona Bosque)", sentido: "Ambas manos", tipo: "fotomulta", fuente: "Listado municipal La Plata (semáforo/fotomulta)", lat: -34.910643, lng: -57.941671 },
+      { id: "14", dup: "34", dir: "19 y 526", zona: "Tolosa", sentido: "Ambos", tipo: "fotomulta", fuente: "Listado municipal La Plata (semáforo/fotomulta)", lat: -34.906695, lng: -57.988054 },
+      { id: "15", dup: "35", dir: "Diag. 73 y Plaza Rocha", zona: "Casco Urbano (Av. 7 y 60)", sentido: "Todos", tipo: "fotomulta", fuente: "Listado municipal La Plata (semáforo/fotomulta)", lat: -34.920896, lng: -57.941574 },
+      { id: "16", dup: "36", dir: "7 y 53", zona: "Casco Urbano (Plaza San Martín)", sentido: "Todos", tipo: "fotomulta", fuente: "Listado municipal La Plata (semáforo/fotomulta)", lat: -34.916267, lng: -57.947830 },
+      { id: "17", dup: "37", dir: "7 y 45", zona: "Casco Urbano (cerca Pza. Italia)", sentido: "A 54", tipo: "fotomulta", fuente: "Listado municipal La Plata (semáforo/fotomulta)", lat: -34.911572, lng: -57.954106 },
+      { id: "18", dup: "38", dir: "44 y 143", zona: "San Carlos", sentido: "A 46", tipo: "fotomulta", fuente: "Listado municipal La Plata (semáforo/fotomulta)", lat: -34.944825, lng: -57.992706 },
+      { id: "19", dup: "39", dir: "60 y 125", zona: "Berisso / Villa Argüello (UTN)", sentido: "Ambos", tipo: "fotomulta", fuente: "Corredor Av. 60 / Berisso (semáforo y velocidad)", lat: -34.904252, lng: -57.924500 },
+      { id: "20", dup: "40", dir: "66 y 122", zona: "El Mondongo / Villa Elvira / Berisso", sentido: "Ambos", tipo: "fotomulta", fuente: "Corredor Av. 122 La Plata / Berisso (semáforo y giro)", lat: -34.912445, lng: -57.919927 },
+      { id: "21", dup: "41", dir: "122 y 64", zona: "El Mondongo / Villa Elvira / Berisso", sentido: "Ambos", tipo: "fotomulta", fuente: "Corredor Av. 122 La Plata / Berisso (semáforo y giro)", lat: -34.910724, lng: -57.922232 },
+      { id: "22", dup: null, dir: "Av. 32 alt. 764 (e/ 9 y 10)", zona: "Casco Urbano / Tolosa", sentido: "Descendente · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Serie NEO_0415", lat: -34.903538, lng: -57.972174 },
+      // Nuevos radares fijos oficiales encontrados en InfraccionesBA (equiposDeConstatacion)
+      { id: "23", dup: null, dir: "Av. 532 alt. 729 (y 10)", zona: "Tolosa", sentido: "Ascendente · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Serie NEO_0416", lat: -34.902107, lng: -57.972180 },
+      { id: "24", dup: null, dir: "Cno. Centenario alt. 3600 (y 496)", zona: "City Bell / Gonnet", sentido: "Ambos sentidos · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Series NEO_0419 / NEO_0440", lat: -34.877570, lng: -58.016564 },
+      { id: "25", dup: null, dir: "RP14 Cno. Centenario km 17,5", zona: "Villa Elisa", sentido: "Ambos sentidos · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Series 213 / 214", lat: -34.852286, lng: -58.083953 },
+      { id: "26", dup: null, dir: "Av. 137 alt. 200 (y 36)", zona: "San Carlos / Los Hornos", sentido: "Descendente · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Serie NEO_0417", lat: -34.932040, lng: -57.995750 },
+      { id: "27", dup: null, dir: "Av. 44 alt. 4060/4063 (y 177)", zona: "Lisandro Olmos", sentido: "Ambos sentidos · Máx 80", tipo: "radar", fuente: "InfraccionesBA PBA · Series NEO_0374 / NEO_0414", lat: -34.975494, lng: -58.026817 },
+      { id: "28", dup: null, dir: "Av. 520 y 21 (reg. alt. 12600)", zona: "Tolosa / San Carlos", sentido: "Descendente · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Serie NEO_0426", lat: -34.903499, lng: -57.996987 },
+      { id: "29", dup: null, dir: "Av. 520 alt. 12600 (y 214)", zona: "Abasto", sentido: "Ascendente · Máx 60", tipo: "radar", fuente: "InfraccionesBA PBA · Serie NEO_0427", lat: -34.990504, lng: -58.092551 },
+      // Cámaras de semáforo / fotomulta adicionales en La Plata y límite Berisso (Res. PBA / listado municipal)
+      { id: "30", dup: null, dir: "Cno. Centenario y 511", zona: "Ringuelet / Gonnet", sentido: "Todos (Semáforo N° 2102)", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata (Semáforo N° 2102)", lat: -34.888530, lng: -57.998877 },
+      { id: "31", dup: null, dir: "Av. 7 y 54", zona: "Casco Urbano (Plaza San Martín)", sentido: "Todos (Semáforo N° 1074)", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata (Semáforo N° 1074)", lat: -34.916763, lng: -57.947146 },
+      { id: "32", dup: null, dir: "12 y 45", zona: "Casco Urbano", sentido: "Todos (Semáforo N° 656)", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata (Semáforo N° 656)", lat: -34.916227, lng: -57.959227 },
+      { id: "33", dup: null, dir: "Av. 44 y 10", zona: "Casco Urbano", sentido: "Todos (Semáforo N° 762)", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata (Semáforo N° 762)", lat: -34.913507, lng: -57.958346 },
+      { id: "34", dup: null, dir: "Av. 44 y 15", zona: "Casco Urbano", sentido: "Todos (Semáforo N° 997)", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata (Semáforo N° 997)", lat: -34.918196, lng: -57.963512 },
+      { id: "35", dup: null, dir: "Av. 31 y 38", zona: "Casco Urbano / San Carlos", sentido: "Todos (Semáforo N° 300)", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata (Semáforo N° 300)", lat: -34.928314, lng: -57.986973 },
+      { id: "36", dup: null, dir: "Av. 31 y 65", zona: "Casco Urbano / Los Hornos", sentido: "Todos (Semáforo N° 1610)", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata (Semáforo N° 1610)", lat: -34.947797, lng: -57.960811 },
+      { id: "37", dup: null, dir: "Av. 32 y 25", zona: "Casco Urbano / San Carlos", sentido: "Todos", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata", lat: -34.917235, lng: -57.987644 },
+      { id: "38", dup: null, dir: "Av. 19 y Plaza Azcuénaga (44)", zona: "Casco Urbano", sentido: "Todos", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata", lat: -34.922417, lng: -57.966765 },
+      { id: "39", dup: null, dir: "Diag. 79 y 57", zona: "Casco Urbano", sentido: "Todos", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata", lat: -34.915490, lng: -57.941411 },
+      { id: "40", dup: null, dir: "Diag. 74 y 8 (esq. 45)", zona: "Casco Urbano", sentido: "Todos", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata", lat: -34.912504, lng: -57.955167 },
+      { id: "41", dup: null, dir: "Diag. 73 y 26", zona: "Casco Urbano", sentido: "Todos", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata", lat: -34.922589, lng: -57.982833 },
+      { id: "42", dup: null, dir: "Plaza Italia y Diag. 77", zona: "Casco Urbano (7 y 44)", sentido: "Todos", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata", lat: -34.910700, lng: -57.955300 },
+      { id: "43", dup: null, dir: "Av. 137 y 60", zona: "Los Hornos", sentido: "Todos", tipo: "fotomulta", fuente: "Res. PBA / Listado municipal La Plata", lat: -34.949398, lng: -57.972848 },
+      { id: "44", dup: null, dir: "Av. 122 y 59", zona: "El Mondongo / Berisso (límite)", sentido: "Ambos", tipo: "fotomulta", fuente: "Corredor Av. 122 La Plata / Berisso", lat: -34.905897, lng: -57.928827 }
+    ];
+
+    const map = L.map("map").setView([-34.918, -57.965], 13);
+
+    const osm = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+      maxNativeZoom: 17,
+      maxZoom: 19,
+      attribution: "&copy; Esri"
+    }).addTo(map);
+
+    const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: "&copy; Esri"
+    });
+
+    L.control.layers({ "Calles": osm, "Satélite": sat }).addTo(map);
+
+    let activeFilter = "all";
+    let searchTerm = "";
+    const markerLayer = L.layerGroup().addTo(map);
+    const markerByKey = new Map();
+
+    function createIcon(p) {
+      return L.divIcon({
+        className: "",
+        html: `<div class="pin-marker ${p.tipo}">${p.id}</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        popupAnchor: [0, -14]
+      });
+    }
+
+    function render() {
+      markerLayer.clearLayers();
+      markerByKey.clear();
+      const listEl = document.getElementById("list");
+      listEl.innerHTML = "";
+
+      const filtered = puntos.filter(p => {
+        const matchType = activeFilter === "all" || p.tipo === activeFilter;
+        const q = searchTerm.trim().toLowerCase();
+        const matchText = !q || `${p.id} ${p.dup || ""} ${p.dir} ${p.zona} ${p.sentido} ${p.fuente || ""}`.toLowerCase().includes(q);
+        return matchType && matchText;
+      });
+
+      filtered.forEach(p => {
+        const key = `${p.id}-${p.dir}-${p.sentido}`;
+        const tipoLabel = p.tipo === "radar" ? "Radar" : p.tipo === "fotomulta" ? "Fotomulta" : "Cartel foto 2";
+        const dupText = p.dup ? ` (y #${p.dup})` : "";
+        const gmaps = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+
+        const marker = L.marker([p.lat, p.lng], { icon: createIcon(p) })
+          .bindPopup(`
+            <div class="popup-box">
+              <strong>#${p.id}${dupText} — ${p.dir}</strong><br/>
+              <span><b>Control:</b> ${tipoLabel}</span><br/>
+              <span><b>Sentido:</b> ${p.sentido}</span><br/>
+              <span><b>Zona:</b> ${p.zona}</span><br/>
+              ${p.fuente ? `<span><b>Fuente:</b> ${p.fuente}</span><br/>` : ""}
+              <span style="color:#6b7280;font-size:11px;">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</span><br/>
+              <a class="popup-link" href="${gmaps}" target="_blank" rel="noopener">Abrir en Google Maps →</a>
+            </div>
+          `)
+          .addTo(markerLayer);
+
+        markerByKey.set(key, marker);
+
+        const item = document.createElement("div");
+        item.className = "item";
+        item.innerHTML = `
+          <div class="badge ${p.tipo}">${p.id}</div>
+          <div class="item-info">
+            <div class="item-title">${p.dir}</div>
+            <div class="item-sub">${tipoLabel} · ${p.zona}</div>
+          </div>
+        `;
+        item.addEventListener("click", () => {
+          map.flyTo([p.lat, p.lng], 16, { duration: 0.7 });
+          marker.openPopup();
+        });
+        listEl.appendChild(item);
+      });
+    }
+
+    document.querySelectorAll("[data-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-filter]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        render();
+      });
+    });
+
+    document.getElementById("search").addEventListener("input", e => {
+      searchTerm = e.target.value;
+      render();
+    });
+
+    document.getElementById("viewAll").addEventListener("click", () => {
+      const bounds = L.latLngBounds(puntos.map(p => [p.lat, p.lng]));
+      map.fitBounds(bounds.pad(0.08));
+    });
+
+    document.getElementById("viewCasco").addEventListener("click", () => {
+      map.flyTo([-34.916, -57.958], 14, { duration: 0.7 });
+    });
+
+    document.getElementById("viewNorte").addEventListener("click", () => {
+      map.flyTo([-34.895, -58.035], 13, { duration: 0.7 });
+    });
+
+    render();
+    map.fitBounds(L.latLngBounds(puntos.map(p => [p.lat, p.lng])).pad(0.08));
+  </script>
+</body>
+</html>

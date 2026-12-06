@@ -1,0 +1,3 @@
+province,department,locality,neighborhood,address,route,kilometer,lat,lng,type,max_speed_kmh,direction,direction_detail,source,equipment_series,traffic_light_code,notes
+Córdoba,Capital,Córdoba,Nueva Córdoba,Av. Hipólito Yrigoyen y Av. Valparaíso,,, -31.428150,-64.185950,semaforo,,todos,Todos los sentidos,Municipalidad de Córdoba,,101,Ejemplo de carga para otra provincia
+Buenos Aires,La Plata,City Bell,Cno. Gral. Belgrano,Belgrano y 480 (duplicado de prueba),,, -34.883745,-58.044015,radar_velocidad,60,descendente,Descendente · Máx 60,Prueba deduplicación,NEO_0418,,Debe ser detectado como duplicado (<30 m)
