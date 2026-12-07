@@ -38,4 +38,27 @@ void main() {
     expect(filterMatch.matches(cam), isTrue);
     expect(filterMiss.matches(cam), isFalse);
   });
+
+  test('Camera.subtitle omite velocidad cuando includeSpeed es false', () {
+    final now = DateTime.utc(2026, 12, 6);
+    final cam = Camera(
+      id: '1',
+      type: CameraType.radarVelocidad,
+      status: CameraStatus.activa,
+      moderationStatus: ModerationStatus.approved,
+      lat: -34.883740,
+      lng: -58.044010,
+      province: 'Buenos Aires',
+      locality: 'City Bell',
+      address: 'Belgrano y 480',
+      maxSpeedKmh: 60,
+      direction: CameraDirection.descendente,
+      source: 'InfraccionesBA PBA',
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    expect(cam.displaySubtitle, 'Radar de velocidad · City Bell · Máx 60 km/h');
+    expect(cam.subtitle(includeSpeed: false), 'Radar de velocidad · City Bell');
+  });
 }

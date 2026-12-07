@@ -173,12 +173,14 @@ class Camera {
 
   LatLng get latLng => LatLng(lat, lng);
 
-  String get displaySubtitle {
+  String get displaySubtitle => subtitle();
+
+  String subtitle({bool includeSpeed = true}) {
     final parts = <String>[type.label, locality];
     if (province != 'Buenos Aires' || locality.isEmpty) {
       parts.add(province);
     }
-    if (maxSpeedKmh != null) {
+    if (includeSpeed && maxSpeedKmh != null) {
       parts.add('Máx $maxSpeedKmh km/h');
     }
     return parts.join(' · ');

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/constants/argentina_provinces.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/geo_utils.dart';
+import '../../core/utils/location_service.dart';
 import '../../domain/models/camera.dart';
 import '../../state/camera_providers.dart';
 
@@ -51,7 +51,9 @@ class _SuggestCameraScreenState extends ConsumerState<SuggestCameraScreen> {
   void initState() {
     super.initState();
     final cam = widget.initialCamera;
-    _selectedPoint = cam?.latLng ?? ArgentinaProvinces.laPlataCenter;
+    _selectedPoint = cam?.latLng ??
+        ref.read(currentMapCenterProvider) ??
+        ArgentinaProvinces.laPlataCenter;
     _province = cam?.province ?? 'Buenos Aires';
     _type = cam?.type ?? CameraType.radarVelocidad;
     _direction = cam?.direction ?? CameraDirection.ambos;
@@ -91,28 +93,15 @@ class _SuggestCameraScreenState extends ConsumerState<SuggestCameraScreen> {
   Future<void> _useCurrentGps() async {
     setState(() => _locating = true);
     try {
-      final enabled = await Geolocator.isLocationServiceEnabled();
-      if (!enabled) {
-        _showSnack('Activá el GPS para usar tu ubicación actual.');
-        return;
-      }
-      var perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
-      }
-      if (perm == LocationPermission.denied ||
-          perm == LocationPermission.deniedForever) {
-        _showSnack('Permiso de ubicación denegado.');
-        return;
-      }
-
-      final pos = await Geolocator.getCurrentPosition();
-      final point = LatLng(pos.latitude, pos.longitude);
+      final result = await LocationService.getCurrentPoint();
       if (!mounted) return;
+      final point = result.point;
+      if (point == null) {
+        _showSnack(result.errorMessage ?? 'No se pudo obtener GPS.');
+        return;
+      }
       setState(() => _selectedPoint = point);
       _mapController.move(point, 16.5);
-    } catch (e) {
-      _showSnack('No se pudo obtener GPS: $e');
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -179,11 +168,14 @@ class _SuggestCameraScreenState extends ConsumerState<SuggestCameraScreen> {
       );
 
       final ctrl = ref.read(camerasControllerProvider.notifier);
+      final messenger = ScaffoldMessenger.of(context);
       if (_isEditing) {
         await ctrl.updateAndApprove(camera);
         if (!mounted) return;
         Navigator.of(context).pop(true);
-        _showSnack('Cámara actualizada y aprobada.');
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Cámara actualizada y aprobada.')),
+        );
       } else {
         final saved = await ctrl.submitSuggestion(camera);
         if (!mounted) return;
@@ -193,7 +185,7 @@ class _SuggestCameraScreenState extends ConsumerState<SuggestCameraScreen> {
             : saved.isSynced
                 ? 'Sugerencia enviada a moderación.'
                 : 'Guardada offline: se subirá cuando vuelva la conexión.';
-        _showSnack(msg);
+        messenger.showSnackBar(SnackBar(content: Text(msg)));
       }
     } catch (e) {
       _showSnack('Error al guardar: $e');
@@ -361,8 +353,13 @@ class _SuggestCameraScreenState extends ConsumerState<SuggestCameraScreen> {
                   .toList(),
               onChanged: (value) {
                 if (value == null) return;
-                setState(() => _province = value);
                 final vp = ArgentinaProvinces.findByName(value);
+                setState(() {
+                  _province = value;
+                  if (vp != null && !_isEditing) {
+                    _selectedPoint = vp.center;
+                  }
+                });
                 if (vp != null && !_isEditing) {
                   _mapController.move(vp.center, vp.zoom);
                 }

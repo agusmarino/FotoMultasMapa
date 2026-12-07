@@ -55,7 +55,25 @@ void main() {
     await tester.enterText(searchField, '');
     await _pumpUntilFound(tester, find.text('44 ubicaciones activas'));
 
-    // 5. Abrir pantalla de Sugerir cámara y volver
+    // 5. Expandir hoja, abrir ficha de cámara, tocar Confirmar y ver aviso inline offline
+    await tester.tap(find.byKey(const ValueKey('sheet_drag_handle')));
+    await _pumpUntilFound(tester, find.byType(ListTile));
+    final firstCameraTile = find.byType(ListTile).first;
+    await tester.ensureVisible(firstCameraTile);
+    await tester.tap(firstCameraTile);
+    await _pumpUntilFound(tester, find.text('Confirmar'));
+    await tester.tap(find.text('Confirmar'));
+    await _pumpUntilFound(
+      tester,
+      find.text(
+        'Modo offline local: conectate con Supabase para enviar confirmaciones.',
+      ),
+    );
+    await tester.tapAt(const Offset(20, 80));
+    await _pumpUntilFound(tester, find.text('Sugerir'));
+    expect(find.text('Confirmar'), findsNothing);
+
+    // 6. Abrir pantalla de Sugerir cámara y volver
     await tester.tap(find.text('Sugerir'));
     await _pumpUntilFound(tester, find.text('Sugerir cámara'));
     expect(find.text('Localidad *'), findsOneWidget);

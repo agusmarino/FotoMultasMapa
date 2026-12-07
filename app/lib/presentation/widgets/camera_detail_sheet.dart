@@ -19,6 +19,8 @@ class CameraDetailSheet extends ConsumerStatefulWidget {
 class _CameraDetailSheetState extends ConsumerState<CameraDetailSheet> {
   bool _confirming = false;
   late int _confirmations;
+  String? _feedbackMessage;
+  bool _feedbackIsError = false;
 
   @override
   void initState() {
@@ -26,18 +28,26 @@ class _CameraDetailSheetState extends ConsumerState<CameraDetailSheet> {
     _confirmations = widget.camera.confirmationsCount;
   }
 
+  void _setFeedback(String message, {bool isError = false}) {
+    if (!mounted) return;
+    setState(() {
+      _feedbackMessage = message;
+      _feedbackIsError = isError;
+    });
+  }
+
   Future<void> _openExternalUrl(String url) async {
     final uri = Uri.parse(url);
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudo abrir la aplicación externa.')),
-      );
+      _setFeedback('No se pudo abrir la aplicación externa.', isError: true);
     }
   }
 
   Future<void> _confirmActive() async {
-    setState(() => _confirming = true);
+    setState(() {
+      _confirming = true;
+      _feedbackMessage = null;
+    });
     try {
       final newCount = await ref
           .read(camerasControllerProvider.notifier)
@@ -45,23 +55,15 @@ class _CameraDetailSheetState extends ConsumerState<CameraDetailSheet> {
       if (!mounted) return;
       if (newCount != null) {
         setState(() => _confirmations = newCount);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Confirmación registrada. ¡Gracias!')),
-        );
+        _setFeedback('Confirmación registrada. ¡Gracias!');
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Modo offline sin Supabase: conectate para enviar confirmaciones.',
-            ),
-          ),
+        _setFeedback(
+          'Modo offline local: conectate con Supabase para enviar confirmaciones.',
+          isError: true,
         );
       }
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al confirmar: $e')),
-      );
+      _setFeedback('Error al confirmar: $e', isError: true);
     } finally {
       if (mounted) setState(() => _confirming = false);
     }
@@ -156,15 +158,9 @@ class _CameraDetailSheetState extends ConsumerState<CameraDetailSheet> {
               suggestedSpeedKmh: int.tryParse(speedCtrl.text.trim()),
             ),
           );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reporte enviado para moderación.')),
-      );
+      _setFeedback('Reporte enviado para moderación.');
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e')),
-      );
+      _setFeedback('$e', isError: true);
     } finally {
       commentCtrl.dispose();
       speedCtrl.dispose();
@@ -290,7 +286,9 @@ class _CameraDetailSheetState extends ConsumerState<CameraDetailSheet> {
                   value: cam.equipmentSeries.join(', '),
                 ),
               if (cam.trafficLightCode != null &&
-                  cam.trafficLightCode!.isNotEmpty)
+                  cam.trafficLightCode!.isNotEmpty &&
+                  !(cam.directionDetail ?? '').contains(cam.trafficLightCode!) &&
+                  !cam.source.contains(cam.trafficLightCode!))
                 _DetailRow(
                   label: 'Semáforo N°',
                   value: cam.trafficLightCode!,
@@ -306,6 +304,49 @@ class _CameraDetailSheetState extends ConsumerState<CameraDetailSheet> {
                 label: 'Confirmaciones',
                 value: '$_confirmations',
               ),
+              if (_feedbackMessage != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (_feedbackIsError
+                            ? AppColors.radarAmber
+                            : AppColors.successGreen)
+                        .withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: (_feedbackIsError
+                              ? AppColors.radarAmber
+                              : AppColors.successGreen)
+                          .withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _feedbackIsError
+                            ? Icons.info_outline_rounded
+                            : Icons.check_circle_outline_rounded,
+                        size: 18,
+                        color: _feedbackIsError
+                            ? AppColors.radarAmber
+                            : AppColors.successGreen,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _feedbackMessage!,
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               Wrap(
                 spacing: 8,

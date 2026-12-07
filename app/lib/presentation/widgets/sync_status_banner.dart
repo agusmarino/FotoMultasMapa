@@ -13,46 +13,59 @@ class SyncStatusBanner extends ConsumerWidget {
     final auth = ref.watch(authControllerProvider);
 
     final String label;
-    final Color color;
+    final Color accentColor;
+    final Color textColor;
     final IconData icon;
 
     if (state.isSyncing) {
       label = 'Sincronizando...';
-      color = AppColors.accentBlue;
+      accentColor = AppColors.accentBlue;
+      textColor = Colors.white;
       icon = Icons.sync;
     } else if (!auth.isSupabaseEnabled) {
       label = state.pendingOfflineUploads > 0
           ? 'Modo local · ${state.pendingOfflineUploads} pendiente(s)'
           : 'Modo local offline';
-      color = AppColors.otherSlate;
+      accentColor = AppColors.otherSlate;
+      textColor = const Color(0xFFE2E8F0);
       icon = Icons.storage_rounded;
     } else if (!state.isOnline) {
       label = state.pendingOfflineUploads > 0
           ? 'Sin conexión · ${state.pendingOfflineUploads} en cola'
           : 'Sin conexión (caché offline)';
-      color = AppColors.radarAmber;
+      accentColor = AppColors.radarAmber;
+      textColor = const Color(0xFFFDE68A);
       icon = Icons.cloud_off_rounded;
     } else if (state.pendingOfflineUploads > 0) {
       label = '${state.pendingOfflineUploads} envío(s) por subir';
-      color = AppColors.radarAmber;
+      accentColor = AppColors.radarAmber;
+      textColor = const Color(0xFFFDE68A);
       icon = Icons.cloud_upload_rounded;
     } else {
       label = 'Sincronizado';
-      color = AppColors.successGreen;
+      accentColor = AppColors.successGreen;
+      textColor = const Color(0xFFBBF7D0);
       icon = Icons.cloud_done_rounded;
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
+        color: AppColors.bgSurface.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.45)),
+        border: Border.all(color: accentColor.withValues(alpha: 0.7)),
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black38,
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: color),
+          Icon(icon, size: 15, color: textColor),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
@@ -61,7 +74,7 @@ class SyncStatusBanner extends ConsumerWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: color,
+                color: textColor,
               ),
             ),
           ),
@@ -69,7 +82,7 @@ class SyncStatusBanner extends ConsumerWidget {
             const SizedBox(width: 6),
             InkWell(
               onTap: () => ref.read(camerasControllerProvider.notifier).syncNow(),
-              child: Icon(Icons.refresh, size: 15, color: color),
+              child: Icon(Icons.refresh, size: 15, color: textColor),
             ),
           ],
         ],

@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/constants/argentina_provinces.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/location_service.dart';
 import '../../domain/models/camera.dart';
 import '../../state/camera_providers.dart';
 import 'camera_detail_sheet.dart';
@@ -14,7 +14,12 @@ import 'camera_detail_sheet.dart';
 enum BaseMapLayer { streets, satellite }
 
 class CameraMapView extends ConsumerStatefulWidget {
-  const CameraMapView({super.key});
+  const CameraMapView({
+    super.key,
+    this.bottomAttributionPadding = 0,
+  });
+
+  final double bottomAttributionPadding;
 
   @override
   ConsumerState<CameraMapView> createState() => _CameraMapViewState();
@@ -27,13 +32,19 @@ class _CameraMapViewState extends ConsumerState<CameraMapView> {
   bool _locating = false;
   bool _hasFittedInitial = false;
 
+  void _publishMapCenter(LatLng center) {
+    ref.read(currentMapCenterProvider.notifier).state = center;
+  }
+
   void _fitAllCameras(List<Camera> cameras) {
     if (cameras.isEmpty) {
       _mapController.move(ArgentinaProvinces.argentinaCenter, 4.5);
+      _publishMapCenter(ArgentinaProvinces.argentinaCenter);
       return;
     }
     if (cameras.length == 1) {
       _mapController.move(cameras.first.latLng, 15.0);
+      _publishMapCenter(cameras.first.latLng);
       return;
     }
     final bounds = LatLngBounds.fromPoints(
@@ -46,38 +57,22 @@ class _CameraMapViewState extends ConsumerState<CameraMapView> {
         maxZoom: 16,
       ),
     );
+    _publishMapCenter(_mapController.camera.center);
   }
 
   Future<void> _goToUserLocation() async {
     setState(() => _locating = true);
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        _showMessage('Activá el servicio de ubicación para centrar el mapa.');
-        return;
-      }
-
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        _showMessage('Permiso de ubicación denegado.');
-        return;
-      }
-
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
-      final target = LatLng(pos.latitude, pos.longitude);
+      final result = await LocationService.getCurrentPoint();
       if (!mounted) return;
+      final target = result.point;
+      if (target == null) {
+        _showMessage(result.errorMessage ?? 'No se pudo obtener la ubicación.');
+        return;
+      }
       setState(() => _userLocation = target);
       _mapController.move(target, 14.5);
-    } catch (e) {
-      _showMessage('No se pudo obtener la ubicación: $e');
+      _publishMapCenter(target);
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -142,11 +137,19 @@ class _CameraMapViewState extends ConsumerState<CameraMapView> {
       children: [
         FlutterMap(
           mapController: _mapController,
-          options: const MapOptions(
+          options: MapOptions(
             initialCenter: ArgentinaProvinces.laPlataCenter,
             initialZoom: 12.5,
             minZoom: 3.5,
             maxZoom: 18.5,
+            onMapEvent: (event) {
+              if (event is MapEventMoveEnd ||
+                  event is MapEventFlingAnimationEnd ||
+                  event is MapEventDoubleTapZoomEnd ||
+                  event is MapEventScrollWheelZoom) {
+                _publishMapCenter(event.camera.center);
+              }
+            },
           ),
           children: [
             TileLayer(
@@ -207,14 +210,17 @@ class _CameraMapViewState extends ConsumerState<CameraMapView> {
                   ),
                 ],
               ),
-            RichAttributionWidget(
-              attributions: [
-                TextSourceAttribution(
-                  _baseLayer == BaseMapLayer.streets
-                      ? 'OpenStreetMap contributors'
-                      : 'Esri World Imagery',
-                ),
-              ],
+            Padding(
+              padding: EdgeInsets.only(bottom: widget.bottomAttributionPadding),
+              child: RichAttributionWidget(
+                attributions: [
+                  TextSourceAttribution(
+                    _baseLayer == BaseMapLayer.streets
+                        ? 'OpenStreetMap contributors'
+                        : 'Esri World Imagery',
+                  ),
+                ],
+              ),
             ),
           ],
         ),

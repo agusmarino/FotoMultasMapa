@@ -367,3 +367,5 @@ final typeCountsProvider = Provider<Map<CameraType, int>>((ref) {
 final selectedCameraProvider = StateProvider<Camera?>((ref) => null);
 
 final mapMoveRequestProvider = StateProvider<MapMoveRequest?>((ref) => null);
+
+final currentMapCenterProvider = StateProvider<LatLng?>((ref) => null);

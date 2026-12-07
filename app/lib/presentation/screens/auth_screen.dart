@@ -75,12 +75,35 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             child: !authState.isSupabaseEnabled
                 ? const Card(
                     child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text(
-                        'La aplicación está corriendo en modo Offline Local sin credenciales de Supabase.\n\n'
-                        'Para habilitar login, sincronización en la nube y moderación compartida, compilá o ejecutá con:\n'
-                        '--dart-define=SUPABASE_URL=...\n'
-                        '--dart-define=SUPABASE_ANON_KEY=...',
+                      padding: EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.offline_pin_rounded,
+                            size: 40,
+                            color: Colors.white70,
+                          ),
+                          SizedBox(height: 12),
+                          Text(
+                            'Modo Offline Local activo',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'La app está funcionando con la base de datos guardada '
+                            'en tu dispositivo, sin requerir cuenta ni conexión a '
+                            'un servidor.\n\n'
+                            'Cuando la compilación incluya sincronización en la '
+                            'nube, desde acá vas a poder iniciar sesión, '
+                            'compartir confirmaciones y moderar aportes.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white70, height: 1.4),
+                          ),
+                        ],
                       ),
                     ),
                   )

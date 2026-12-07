@@ -11,6 +11,20 @@ import 'suggest_camera_screen.dart';
 class ModerationScreen extends ConsumerWidget {
   const ModerationScreen({super.key});
 
+  Future<void> _runAction(
+    BuildContext context,
+    Future<void> Function() action, {
+    required String successMessage,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await action();
+      messenger.showSnackBar(SnackBar(content: Text(successMessage)));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
+  }
+
   Future<void> _rejectWithReason(
     BuildContext context,
     WidgetRef ref,
@@ -45,13 +59,19 @@ class ModerationScreen extends ConsumerWidget {
       ),
     );
 
-    if (confirm == true) {
-      await ref.read(camerasControllerProvider.notifier).rejectPending(
-            camera.id,
-            reason: ctrl.text.trim().isEmpty ? null : ctrl.text.trim(),
-          );
-    }
+    final reason = ctrl.text.trim().isEmpty ? null : ctrl.text.trim();
     ctrl.dispose();
+
+    if (confirm == true && context.mounted) {
+      await _runAction(
+        context,
+        () => ref.read(camerasControllerProvider.notifier).rejectPending(
+              camera.id,
+              reason: reason,
+            ),
+        successMessage: 'Sugerencia rechazada.',
+      );
+    }
   }
 
   @override
@@ -185,9 +205,13 @@ class ModerationScreen extends ConsumerWidget {
                           runSpacing: 8,
                           children: [
                             FilledButton.icon(
-                              onPressed: () => ref
-                                  .read(camerasControllerProvider.notifier)
-                                  .approvePending(cam),
+                              onPressed: () => _runAction(
+                                context,
+                                () => ref
+                                    .read(camerasControllerProvider.notifier)
+                                    .approvePending(cam),
+                                successMessage: 'Cámara aprobada y publicada.',
+                              ),
                               icon: const Icon(Icons.check, size: 18),
                               label: const Text('Aprobar'),
                             ),

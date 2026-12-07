@@ -66,172 +66,199 @@ class _CameraListPanelState extends ConsumerState<CameraListPanel> {
     return CustomScrollView(
       controller: widget.scrollController,
       slivers: [
-        SliverToBoxAdapter(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                child: Column(
-                  children: [
-              TextField(
-                controller: _searchCtrl,
-                decoration: InputDecoration(
-                  hintText: 'Buscar calle, barrio, localidad, ruta o serie...',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: filter.query.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            ref.read(cameraFilterProvider.notifier).state =
-                                filter.copyWith(query: '');
-                          },
-                        )
-                      : null,
-                ),
-                onChanged: (value) {
-                  ref.read(cameraFilterProvider.notifier).state =
-                      filter.copyWith(query: value);
-                },
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String?>(
-                      initialValue: filter.province,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Provincia',
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                      ),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('Todas las provincias'),
-                        ),
-                        ...provinceDropdownItems.map(
-                          (prov) => DropdownMenuItem<String?>(
-                            value: prov,
-                            child: Text(
-                              provincesWithData.contains(prov)
-                                  ? prov
-                                  : '$prov (0)',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        ref.read(cameraFilterProvider.notifier).state =
-                            filter.copyWith(
-                          province: value,
-                          clearProvince: value == null,
-                          clearLocality: true,
-                        );
-                        if (value != null) {
-                          final vp = ArgentinaProvinces.findByName(value);
-                          if (vp != null) {
-                            final prev = ref.read(mapMoveRequestProvider);
-                            ref.read(mapMoveRequestProvider.notifier).state =
-                                MapMoveRequest(
-                              target: vp.center,
-                              zoom: vp.zoom,
-                              nonce: (prev?.nonce ?? 0) + 1,
-                            );
-                          }
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButtonFormField<String?>(
-                      initialValue:
-                          localities.contains(filter.locality)
-                              ? filter.locality
+        PinnedHeaderSliver(
+          child: Material(
+            color: AppColors.bgSurface,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextField(
+                        controller: _searchCtrl,
+                        decoration: InputDecoration(
+                          hintText:
+                              'Buscar calle, barrio, localidad, ruta o serie...',
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          suffixIcon: filter.query.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear, size: 18),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    ref
+                                        .read(cameraFilterProvider.notifier)
+                                        .state = filter.copyWith(query: '');
+                                  },
+                                )
                               : null,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Localidad',
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
                         ),
-                      ),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('Todas'),
-                        ),
-                        ...localities.map(
-                          (loc) => DropdownMenuItem<String?>(
-                            value: loc,
-                            child: Text(loc, overflow: TextOverflow.ellipsis),
-                          ),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        ref.read(cameraFilterProvider.notifier).state =
-                            filter.copyWith(
-                          locality: value,
-                          clearLocality: value == null,
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilterChip(
-                        selected: filter.type == null,
-                        label: Text('Todos ($totalForBase)'),
-                        onSelected: (_) {
+                        onChanged: (value) {
                           ref.read(cameraFilterProvider.notifier).state =
-                              filter.copyWith(clearType: true);
+                              filter.copyWith(query: value);
                         },
                       ),
-                    ),
-                    ...CameraType.values.map((t) {
-                      final count = typeCounts[t] ?? 0;
-                      if (count == 0 && filter.type != t) {
-                        return const SizedBox.shrink();
-                      }
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: FilterChip(
-                          selected: filter.type == t,
-                          avatar: CircleAvatar(
-                            backgroundColor: t.color,
-                            radius: 6,
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String?>(
+                              initialValue: filter.province,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Provincia',
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                              ),
+                              selectedItemBuilder: (context) => [
+                                const Text(
+                                  'Todas',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                ...provinceDropdownItems.map(
+                                  (prov) => Text(
+                                    prov,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                              items: [
+                                const DropdownMenuItem<String?>(
+                                  value: null,
+                                  child: Text('Todas'),
+                                ),
+                                ...provinceDropdownItems.map(
+                                  (prov) => DropdownMenuItem<String?>(
+                                    value: prov,
+                                    child: Text(
+                                      provincesWithData.contains(prov)
+                                          ? prov
+                                          : '$prov (0)',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              onChanged: (value) {
+                                ref.read(cameraFilterProvider.notifier).state =
+                                    filter.copyWith(
+                                  province: value,
+                                  clearProvince: value == null,
+                                  clearLocality: true,
+                                );
+                                if (value != null) {
+                                  final vp =
+                                      ArgentinaProvinces.findByName(value);
+                                  if (vp != null) {
+                                    final prev =
+                                        ref.read(mapMoveRequestProvider);
+                                    ref
+                                        .read(mapMoveRequestProvider.notifier)
+                                        .state = MapMoveRequest(
+                                      target: vp.center,
+                                      zoom: vp.zoom,
+                                      nonce: (prev?.nonce ?? 0) + 1,
+                                    );
+                                  }
+                                }
+                              },
+                            ),
                           ),
-                          label: Text('${t.label} ($count)'),
-                          onSelected: (_) {
-                            ref.read(cameraFilterProvider.notifier).state =
-                                filter.type == t
-                                    ? filter.copyWith(clearType: true)
-                                    : filter.copyWith(type: t);
-                          },
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: DropdownButtonFormField<String?>(
+                              initialValue:
+                                  localities.contains(filter.locality)
+                                      ? filter.locality
+                                      : null,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Localidad',
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                              ),
+                              items: [
+                                const DropdownMenuItem<String?>(
+                                  value: null,
+                                  child: Text('Todas'),
+                                ),
+                                ...localities.map(
+                                  (loc) => DropdownMenuItem<String?>(
+                                    value: loc,
+                                    child: Text(
+                                      loc,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              onChanged: (value) {
+                                ref.read(cameraFilterProvider.notifier).state =
+                                    filter.copyWith(
+                                  locality: value,
+                                  clearLocality: value == null,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: FilterChip(
+                                selected: filter.type == null,
+                                label: Text('Todos ($totalForBase)'),
+                                onSelected: (_) {
+                                  ref
+                                      .read(cameraFilterProvider.notifier)
+                                      .state = filter.copyWith(clearType: true);
+                                },
+                              ),
+                            ),
+                            ...CameraType.values.map((t) {
+                              final count = typeCounts[t] ?? 0;
+                              if (count == 0 && filter.type != t) {
+                                return const SizedBox.shrink();
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: FilterChip(
+                                  selected: filter.type == t,
+                                  avatar: CircleAvatar(
+                                    backgroundColor: t.color,
+                                    radius: 6,
+                                  ),
+                                  label: Text('${t.label} ($count)'),
+                                  onSelected: (_) {
+                                    ref
+                                        .read(cameraFilterProvider.notifier)
+                                        .state = filter.type == t
+                                            ? filter.copyWith(clearType: true)
+                                            : filter.copyWith(type: t);
+                                  },
+                                ),
+                              );
+                            }),
+                          ],
                         ),
-                      );
-                    }),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1, color: AppColors.border),
-            ],
+                const Divider(height: 1, color: AppColors.border),
+              ],
+            ),
           ),
         ),
         if (filtered.isEmpty)
@@ -250,7 +277,7 @@ class _CameraListPanelState extends ConsumerState<CameraListPanel> {
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
             sliver: SliverList.separated(
               itemCount: filtered.length,
               separatorBuilder: (_, __) => const SizedBox(height: 6),
@@ -280,7 +307,7 @@ class _CameraListPanelState extends ConsumerState<CameraListPanel> {
                       ),
                     ),
                     subtitle: Text(
-                      cam.displaySubtitle,
+                      cam.subtitle(includeSpeed: cam.maxSpeedKmh == null),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

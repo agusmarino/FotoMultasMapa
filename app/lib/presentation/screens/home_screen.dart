@@ -10,11 +10,54 @@ import 'auth_screen.dart';
 import 'moderation_screen.dart';
 import 'suggest_camera_screen.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  static const double _sheetInitialSize = 0.25;
+  static const double _sheetMinSize = 0.12;
+  static const double _sheetMaxSize = 0.85;
+  static const double _sheetExpandedSize = 0.78;
+
+  final DraggableScrollableController _sheetController =
+      DraggableScrollableController();
+
+  @override
+  void dispose() {
+    _sheetController.dispose();
+    super.dispose();
+  }
+
+  void _animateSheetTo(double size) {
+    if (!_sheetController.isAttached) return;
+    _sheetController.animateTo(
+      size.clamp(_sheetMinSize, _sheetMaxSize),
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _toggleSheet() {
+    if (!_sheetController.isAttached) return;
+    final target = _sheetController.size > 0.45
+        ? _sheetInitialSize
+        : _sheetExpandedSize;
+    _animateSheetTo(target);
+  }
+
+  void _collapseSheet() {
+    if (!_sheetController.isAttached) return;
+    if (_sheetController.size > _sheetInitialSize + 0.05) {
+      _animateSheetTo(_sheetInitialSize);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final camerasState = ref.watch(camerasControllerProvider);
     final filteredCount = ref.watch(filteredCamerasProvider).length;
     final auth = ref.watch(authControllerProvider);
@@ -44,6 +87,7 @@ class HomeScreen extends ConsumerWidget {
                           totalVisible: filteredCount,
                           pendingCount: camerasState.pendingCameras.length,
                           canSeeModeration: canSeeModeration,
+                          isAuthenticated: auth.isAuthenticated,
                           onSuggest: () => _openSuggest(context),
                           onModerate: () => _openModeration(context),
                           onAuth: () => _openAuth(context),
@@ -89,6 +133,22 @@ class HomeScreen extends ConsumerWidget {
               ],
             ),
             actions: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    visualDensity: VisualDensity.compact,
+                    textStyle: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: () => _openSuggest(context),
+                  icon: const Icon(Icons.add_location_alt_rounded, size: 16),
+                  label: const Text('Sugerir'),
+                ),
+              ),
               if (canSeeModeration)
                 IconButton(
                   tooltip: 'Moderación',
@@ -110,58 +170,88 @@ class HomeScreen extends ConsumerWidget {
               ),
             ],
           ),
-          body: Stack(
-            children: [
-              const CameraMapView(),
-              const Positioned(
-                top: 12,
-                left: 12,
-                child: SyncStatusBanner(),
-              ),
-              if (camerasState.isLoading)
-                const Center(child: CircularProgressIndicator()),
-              DraggableScrollableSheet(
-                initialChildSize: 0.24,
-                minChildSize: 0.12,
-                maxChildSize: 0.85,
-                builder: (context, scrollController) {
-                  return DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: AppColors.bgSurface,
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(18),
-                      ),
-                      border: Border(
-                        top: BorderSide(color: AppColors.border),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 4,
-                          margin: const EdgeInsets.symmetric(vertical: 8),
-                          decoration: BoxDecoration(
-                            color: Colors.white30,
-                            borderRadius: BorderRadius.circular(2),
+          body: LayoutBuilder(
+            builder: (context, bodyConstraints) {
+              final attributionPadding =
+                  bodyConstraints.maxHeight * _sheetInitialSize + 8;
+
+              return Stack(
+                children: [
+                  CameraMapView(bottomAttributionPadding: attributionPadding),
+                  const Positioned(
+                    top: 12,
+                    left: 12,
+                    child: SyncStatusBanner(),
+                  ),
+                  if (camerasState.isLoading)
+                    const Center(child: CircularProgressIndicator()),
+                  DraggableScrollableSheet(
+                    controller: _sheetController,
+                    initialChildSize: _sheetInitialSize,
+                    minChildSize: _sheetMinSize,
+                    maxChildSize: _sheetMaxSize,
+                    snap: true,
+                    snapSizes: const [
+                      _sheetMinSize,
+                      _sheetInitialSize,
+                      _sheetExpandedSize,
+                    ],
+                    builder: (context, scrollController) {
+                      return DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: AppColors.bgSurface,
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(18),
+                          ),
+                          border: Border(
+                            top: BorderSide(color: AppColors.border),
                           ),
                         ),
-                        Expanded(
-                          child: CameraListPanel(
-                            scrollController: scrollController,
-                          ),
+                        child: Column(
+                          children: [
+                            GestureDetector(
+                              key: const ValueKey('sheet_drag_handle'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _toggleSheet,
+                              onVerticalDragUpdate: (details) {
+                                if (!_sheetController.isAttached) return;
+                                final delta = details.primaryDelta ?? 0;
+                                final fraction =
+                                    delta / bodyConstraints.maxHeight;
+                                final next =
+                                    (_sheetController.size - fraction)
+                                        .clamp(_sheetMinSize, _sheetMaxSize);
+                                _sheetController.jumpTo(next);
+                              },
+                              child: SizedBox(
+                                width: double.infinity,
+                                height: 24,
+                                child: Center(
+                                  child: Container(
+                                    width: 40,
+                                    height: 4,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white30,
+                                      borderRadius: BorderRadius.circular(2),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: CameraListPanel(
+                                scrollController: scrollController,
+                                onCameraSelected: _collapseSheet,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _openSuggest(context),
-            icon: const Icon(Icons.add_location_alt_rounded),
-            label: const Text('Sugerir'),
+                      );
+                    },
+                  ),
+                ],
+              );
+            },
           ),
         );
       },
@@ -192,6 +282,7 @@ class _SidebarHeader extends StatelessWidget {
     required this.totalVisible,
     required this.pendingCount,
     required this.canSeeModeration,
+    required this.isAuthenticated,
     required this.onSuggest,
     required this.onModerate,
     required this.onAuth,
@@ -200,6 +291,7 @@ class _SidebarHeader extends StatelessWidget {
   final int totalVisible;
   final int pendingCount;
   final bool canSeeModeration;
+  final bool isAuthenticated;
   final VoidCallback onSuggest;
   final VoidCallback onModerate;
   final VoidCallback onAuth;
@@ -232,7 +324,12 @@ class _SidebarHeader extends StatelessWidget {
               IconButton(
                 tooltip: 'Cuenta',
                 onPressed: onAuth,
-                icon: const Icon(Icons.person_outline, size: 20),
+                icon: Icon(
+                  isAuthenticated
+                      ? Icons.verified_user_rounded
+                      : Icons.person_outline,
+                  size: 20,
+                ),
               ),
             ],
           ),
